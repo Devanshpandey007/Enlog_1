@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>HeyLater E-Commerce Products</title>
+    <style>
+        body { font-family: Arial, sans-serif; padding: 20px; }
+        .product-card { border: 1px solid #ccc; padding: 15px; margin-bottom: 10px; }
+        .filter-section, .pagination { margin-bottom: 20px; padding: 10px; border: 1px solid #eee; }
+        .out-of-stock { color: red; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <h1>Product Catalog (Cached & Filtered)</h1>
+
+    <div class="filter-section">
+        <h2>Filters</h2>
+        <label for="category">Category ID:</label>
+        <input type="number" id="category" placeholder="e.g., 1">
+        <label for="min_price">Min Price:</label>
+        <input type="number" id="min_price" step="0.01">
+        <label for="max_price">Max Price:</label>
+        <input type="number" id="max_price" step="0.01">
+        <label for="in_stock">In Stock Only:</label>
+        <input type="checkbox" id="in_stock">
+        <button onclick="fetchProducts()">Apply Filters</button>
+    </div>
+
+    <div id="product-list">
+        <p>Loading products...</p>
+    </div>
+
+    <div class="pagination" id="pagination-controls">
+        </div>
+
+    <script>
+        const API_BASE_URL = '/api'; // Assuming your project setup
+        
+        async function fetchProducts(pageUrl = `${API_BASE_URL}/products/`) {
+            const listElement = document.getElementById('product-list');
+            const filters = getFilters();
+            
+            // Construct the URL with filters
+            let url = pageUrl + (pageUrl.includes('?') ? '&' : '?') + new URLSearchParams(filters).toString();
+
+            try {
+                listElement.innerHTML = '<p>Loading...</p>';
+                
+                // Note: Products list is public, no token needed here.
+                const response = await fetch(url);
+                const data = await response.json();
+
+                renderProducts(data.results);
+                renderPagination(data.next, data.previous);
+            } catch (error) {
+                listElement.innerHTML = `<p style="color:red;">Error fetching products. Check console. (${error.message})</p>`;
+                console.error('Fetch error:', error);
+            }
+        }
+
+        function getFilters() {
+            const filters = {};
+            const category = document.getElementById('category').value;
+            const min_price = document.getElementById('min_price').value;
+            const max_price = document.getElementById('max_price').value;
+            const in_stock = document.getElementById('in_stock').checked;
+            
+            if (category) filters['category'] = category;
+            if (min_price) filters['price__gte'] = min_price;
+            if (max_price) filters['price__lte'] = max_price;
+            if (in_stock) filters['stock__gt'] = 0; // Filter for stock > 0
+
+            return filters;
+        }
+
+        function renderProducts(products) {
+            const listElement = document.getElementById('product-list');
+            listElement.innerHTML = '';
+            
+            if (products.length === 0) {
+                listElement.innerHTML = '<p>No products found matching the criteria.</p>';
+                return;
+            }
+
+            products.forEach(p => {
+                const stockStatus = p.stock > 0 
+                    ? `Stock: ${p.stock}` 
+                    : `<span class="out-of-stock">OUT OF STOCK</span>`;
+
+                listElement.innerHTML += `
+                    <div class="product-card">
+                        <h3>${p.name} (ID: ${p.id})</h3>
+                        <p><strong>Category:</strong> ${p.category_name}</p>
+                        <p><strong>Price:</strong> $${p.price}</p>
+                        <p>${stockStatus}</p>
+                        <button onclick="console.log('Product added to local cart!')">Add to Cart</button>
+                    </div>
+                `;
+            });
+        }
+
+        function renderPagination(nextUrl, prevUrl) {
+            const controls = document.getElementById('pagination-controls');
+            controls.innerHTML = '';
+
+            if (prevUrl) {
+                controls.innerHTML += `<button onclick="fetchProducts('${prevUrl}')">Previous</button> `;
+            }
+            if (nextUrl) {
+                controls.innerHTML += `<button onclick="fetchProducts('${nextUrl}')">Next</button>`;
+            }
+        }
+
+        // Initialize on page load
+        window.onload = fetchProducts;
+    </script>
+</body>
+</html>

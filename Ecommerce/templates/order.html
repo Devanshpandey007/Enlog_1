@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Order and Notifications</title>
+    <style>
+        body { font-family: Arial, sans-serif; padding: 20px; }
+        #ws-log { border: 1px solid #007bff; padding: 10px; min-height: 100px; overflow-y: scroll; margin-top: 15px; }
+        .order-form, .status-section { margin-bottom: 25px; padding: 15px; border: 1px solid #ccc; }
+    </style>
+</head>
+<body>
+    <h1>Order Placement & Real-Time Notifications</h1>
+    
+    <div class="order-form">
+        <h2>Place New Order</h2>
+        <p>Requires Access Token from Login.</p>
+        <p>Example Payload (Replace ID 1, 2 with actual Product IDs):</p>
+        <textarea id="order-payload" rows="8" cols="50">
+{
+  "order_items": [
+    {"product": 1, "quantity": 2},
+    {"product": 2, "quantity": 1}
+  ]
+}
+        </textarea><br>
+        <button onclick="placeOrder()">Place Order</button>
+    </div>
+
+    <div class="status-section">
+        <h2>Notifications Log (WebSocket)</h2>
+        <p>Ensure you are logged in and tokens are stored before connecting.</p>
+        <button onclick="connectWebSocket()">Connect to Notifications</button>
+        <button onclick="disconnectWebSocket()">Disconnect</button>
+        <pre id="ws-log">-- WebSocket Log --</pre>
+    </div>
+
+    <script>
+        const API_BASE_URL = '/api';
+        let ws = null;
+
+        function getAuthHeaders() {
+            const token = localStorage.getItem('access_token');
+            return token ? { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' } : { 'Content-Type': 'application/json' };
+        }
+
+        async function placeOrder() {
+            const payload = document.getElementById('order-payload').value;
+            const log = document.getElementById('ws-log');
+            
+            if (!localStorage.getItem('access_token')) {
+                log.innerHTML += '\n[ERROR] Login first to get the Access Token.';
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_BASE_URL}/order/place/`, {
+                    method: 'POST',
+                    headers: getAuthHeaders(),
+                    body: payload
+                });
+                const result = await response.json();
+
+                if (response.ok) {
+                    log.innerHTML += `\n[SUCCESS] Order ${result.order_id} placed! Total: $${result.total_price}`;
+                } else {
+                    log.innerHTML += `\n[FAILURE] Order failed: ${JSON.stringify(result)}`;
+                }
+            } catch (error) {
+                log.innerHTML += `\n[ERROR] Fetch failed: ${error.message}`;
+                console.error('Order Error:', error);
+            }
+        }
+        
+        // --- WebSocket Logic ---
+        function connectWebSocket() {
+            const log = document.getElementById('ws-log');
+            const token = localStorage.getItem('access_token');
+            
+            if (!token) {
+                log.innerHTML += '\n[ERROR] Cannot connect: Access Token not found. Please log in first.';
+                return;
+            }
+
+            const WS_HOST = window.location.host; 
+
+            ws = new WebSocket(`ws://${WS_HOST}/ws/notifications/`); 
+
+            ws.onopen = () => {
+                log.innerHTML += `\n[WS] Connected successfully! Waiting for order updates...`;
+            };
+
+            ws.onmessage = (e) => {
+                const data = JSON.parse(e.data);
+                const status = data.data.status;
+                log.innerHTML += `\n[WS NOTIFICATION] Order ${data.data.order_id} status changed to: ${status}`;
+               
+            };
+
+            ws.onclose = () => {
+                log.innerHTML += `\n[WS] Connection closed.`;
+            };
+
+            ws.onerror = (err) => {
+                log.innerHTML += `\n[WS ERROR] ${err}`;
+                console.error("WebSocket Error:", err);
+            };
+        }
+
+        function disconnectWebSocket() {
+            if (ws) {
+                ws.close();
+            }
+        }
+    </script>
+</body>
+</html>
